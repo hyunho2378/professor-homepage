@@ -1,0 +1,41 @@
+services:
+  - type: web
+    name: seo-joohee-homepage
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: LTI_CONSUMER_KEY
+        value: seo-homepage
+      - key: LTI_SHARED_SECRET
+        generateValue: true
+      - key: LTI_LAUNCH_URL
+        sync: false
+      - key: PUBLIC_URL
+        sync: false
+      - key: APPS_SCRIPT_URL
+        sync: false
+      - key: APPS_SCRIPT_SECRET
+        sync: false
+      - key: SEED_NAME_KO
+        sync: false
+      - key: SEED_NAME_EN
+        sync: false
+      - key: SEED_TITLE
+        sync: false
+      - key: SEED_AFFILIATION
+        sync: false
