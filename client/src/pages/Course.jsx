@@ -48,7 +48,7 @@ export default function Course() {
   const weeks = c.weeks.map((w, i) => ({ ...w, i, mats: c.materials.filter((m) => m.week_id === w.id) }));
   const nowIdx = currentWeekIndex(c.startsOn, weeks.length);
   const filled = weeks.filter((w) => w.title || w.body || w.mats.length);
-  const nowWeek = nowIdx >= 0 ? weeks[nowIdx] : null;
+  const nowWeek = nowIdx >= 0 && (weeks[nowIdx].title || weeks[nowIdx].body || weeks[nowIdx].mats.length) ? weeks[nowIdx] : null;
   return (
     <div className="page-fade">
       <PageHead crumb={[{ label: '강좌 목록', to: '/courses' }]} title={c.title}
