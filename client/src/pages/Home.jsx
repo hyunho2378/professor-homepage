@@ -6,11 +6,13 @@ import { lines, nb } from '../lib/lines.js';
 import { Loading } from '../components/ui.jsx';
 import { PageBody, Panel, Empty } from '../components/Page.jsx';
 import CourseRow from '../components/CourseCard.jsx';
+import { WorkTile } from './Works.jsx';
 
 // 첫 화면: 누구인지 한눈에, 그리고 이번 학기 강좌로 바로 이동
 export default function Home() {
   const { me, profile } = useSession();
   const courses = useLoad(() => api.get('/courses'), [me.isAdmin, Object.keys(me.roles || {}).length]);
+  const works = useLoad(() => api.get('/works'), []);
   if (!profile) return <PageBody><Loading lines={4} /></PageBody>;
   const all = (courses.data || []).flatMap((s) => s.offerings.map((o) => ({ ...o, title: s.title })));
   const sems = [...new Set(all.map((o) => o.semester))].sort().reverse();
@@ -29,7 +31,7 @@ export default function Home() {
             {intro && <p className="t-body soft hero-intro">{nb(intro)}</p>}
             <div className="row">
               <Link className="btn btn-primary" to="/about">교수 소개</Link>
-              <Link className="btn btn-quiet" to="/courses">강좌 보기</Link>
+              <Link className="btn btn-quiet" to="/works">작품 보기</Link>
             </div>
           </div>
           {profile.photo_file_id && <img className="hero-photo" src={fileUrl(profile.photo_file_id, 800)} alt={`${profile.name_ko} 사진`} />}
@@ -39,6 +41,11 @@ export default function Home() {
         <div className="stack-panels home-courses">
           {me.isAdmin && !profile.bio && (
             <div className="panel"><div className="panel-body note-row"><p className="t-label">소개가 아직 입력되지 않았습니다.</p><Link className="btn btn-primary btn-sm" to="/admin/profile">소개 수정</Link></div></div>
+          )}
+          {(works.data || []).length > 0 && (
+            <Panel title="작품" actions={<Link className="btn btn-text" to="/works">작품 모두 보기</Link>}>
+              <div className="tiles">{[...works.data].sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0)).slice(0, 6).map((w) => <WorkTile key={w.id} w={w} />)}</div>
+            </Panel>
           )}
           <Panel title={current.length ? `${current[0].semesterLabel} 강좌` : '강좌'} actions={all.length > 0 && <Link className="btn btn-text" to="/courses">전체 강좌</Link>}>
             {courses.loading && !courses.data ? <Loading /> : current.length === 0 ? <Empty>공개된 강좌가 없습니다.</Empty> : bySchool(current).map(([school, list]) => (

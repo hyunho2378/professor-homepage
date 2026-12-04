@@ -5,6 +5,8 @@ import { ToastProvider, DialogProvider } from './components/ui.jsx';
 import Layout from './components/Layout.jsx';
 import Home from './pages/Home.jsx';
 import About from './pages/About.jsx';
+import Works from './pages/Works.jsx';
+import WorkDetail from './pages/WorkDetail.jsx';
 import Courses from './pages/Courses.jsx';
 import Course from './pages/Course.jsx';
 import NotFound from './pages/NotFound.jsx';
@@ -37,6 +39,8 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/about" element={<About />} />
+          <Route path="/works" element={<Works />} />
+          <Route path="/works/:id" element={<WorkDetail />} />
           <Route path="/courses" element={<Courses />} />
           <Route path="/courses/:id" element={<Course />} />
           <Route path="/admin/login" element={<AdminLogin />} />

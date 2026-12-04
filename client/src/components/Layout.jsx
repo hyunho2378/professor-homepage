@@ -20,6 +20,7 @@ export default function Layout({ children }) {
           <nav className="nav" aria-label="주 메뉴">
             <NavLink to="/" end>홈</NavLink>
             <NavLink to="/about">교수 소개</NavLink>
+            <NavLink to="/works">작품</NavLink>
             <NavLink to="/courses">강좌</NavLink>
             {me.isAdmin && <NavLink to="/admin" end>관리</NavLink>}
             {me.isAdmin && <NavLink to="/admin/guide">기능 안내</NavLink>}

@@ -260,6 +260,7 @@ function Submissions({ list, onChange, offeringId, assignments }) {
   const toast = useToast(); const confirm = useConfirm();
   const [adding, setAdding] = useState(false); const [editing, setEditing] = useState(null);
   const remove = async (s) => { if (!(await confirm({ title: '제출물 삭제', body: `${s.title} 기록을 사이트에서 삭제합니다. 드라이브 원본 파일은 남습니다.`, ok: '삭제', danger: true }))) return; try { await api.del(`/admin/submissions/${s.id}`); toast('삭제되었습니다.'); onChange(); } catch (e) { toast(e.message, true); } };
+  const setPf = async (s, patch, msg) => { try { await api.put(`/admin/submissions/${s.id}/portfolio`, patch); toast(msg); onChange(); } catch (e) { toast(e.message, true); } };
   const setStatus = async (s, status) => { try { await api.put(`/admin/submissions/${s.id}`, { status }); toast(status === 'published' ? '공개되었습니다.' : '비공개로 변경되었습니다.'); onChange(); } catch (e) { toast(e.message, true); } };
   const [pick, setPick] = useState('all');
   const all = list.data || [];
@@ -288,7 +289,23 @@ function Submissions({ list, onChange, offeringId, assignments }) {
                     <span className="t-h3">{s.title}</span>
                     <span className={subTag[s.status]}>{subStatus[s.status]}</span>
                   </div>
-                  <div className="tags">{!s.user_name && !s.student_no && <span className="tag tag-plain">교수 등록</span>}{(s.members || s.student_no || s.user_name) && <span className="tag tag-plain">{s.members || [s.student_no, s.user_name].filter(Boolean).join(' ')}</span>}<span className="tag tag-plain">{fmtDate(s.created_at)}</span>{asgOf(s) && pick === 'all' && <span className="tag tag-plain">{asgOf(s).title}</span>}{late(s) && <span className="tag tag-red">늦은 제출</span>}</div>
+                  <div className="tags">{!s.user_name && !s.student_no && <span className="tag tag-plain">교수 등록</span>}{(s.members || s.student_no || s.user_name) && <span className="tag tag-plain">{s.members || [s.student_no, s.user_name].filter(Boolean).join(' ')}</span>}<span className="tag tag-plain">{fmtDate(s.created_at)}</span>{asgOf(s) && pick === 'all' && <span className="tag tag-plain">{asgOf(s).title}</span>}{late(s) && <span className="tag tag-red">늦은 제출</span>}{s.featured && <span className="tag tag-blue">대표 작품</span>}</div>
+                  {s.user_name && (
+                    <p className="t-small soft">
+                      {s.portfolio_ok ? '학생이 작품 모음 공개에 동의함. 공개하면 작품 메뉴에도 보입니다.' : '학생이 작품 모음 공개에 동의하지 않음. 강좌 안에서만 보입니다.'}
+                      {' '}<button type="button" className="btn btn-text btn-sm" onClick={() => setPf(s, { portfolio_ok: !s.portfolio_ok }, s.portfolio_ok ? '작품 모음에서 뺐습니다.' : '동의 받은 작품으로 표시했습니다.')}>{s.portfolio_ok ? '동의 취소' : '따로 동의 받음'}</button>
+                    </p>
+                  )}
+                  {s.files.filter((f) => /^image\//.test(f.mime)).length > 1 && (
+                    <div className="row" style={{ gap: 'var(--s-2)' }}>
+                      <span className="t-small soft">대표 이미지</span>
+                      {s.files.filter((f) => /^image\//.test(f.mime)).map((f) => (
+                        <button key={f.id} type="button" className="cover-pick" aria-pressed={(s.cover_file_id || s.files.find((x) => /^image\//.test(x.mime)).id) === f.id} onClick={() => setPf(s, { cover_file_id: f.id }, '대표 이미지를 바꿨습니다.')}>
+                          <img src={fileUrl(f.id, 200)} alt={f.name} />
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   {s.description && <p className="t-small soft pre">{s.description}</p>}
                   <div className="row t-small">
                     {s.link_url && <a className="link" href={s.link_url} target="_blank" rel="noreferrer">URL</a>}
@@ -297,6 +314,7 @@ function Submissions({ list, onChange, offeringId, assignments }) {
                   <div className="row">
                     {s.status !== 'published' && <button className="btn btn-primary btn-sm" onClick={() => setStatus(s, 'published')}>공개</button>}
                     {s.status !== 'hidden' && <button className="btn btn-quiet btn-sm" onClick={() => setStatus(s, 'hidden')}>비공개</button>}
+                    {s.status === 'published' && (s.portfolio_ok || !s.user_name) && <button className="btn btn-text btn-sm" onClick={() => setPf(s, { featured: !s.featured }, s.featured ? '대표 작품에서 뺐습니다.' : '대표 작품으로 정했습니다. 첫 화면 작품 맨 앞에 보입니다.')}>{s.featured ? '대표 작품 해제' : '대표 작품'}</button>}
                     <button className="btn btn-text btn-sm" onClick={() => setEditing(s)}>수정</button>
                     <button className="btn btn-text btn-sm" onClick={() => remove(s)}>삭제</button>
                   </div>

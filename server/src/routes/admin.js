@@ -217,7 +217,7 @@ r.get('/offerings/:id/folder', wrap(async (req, res) => {
 
 r.get('/offerings/:id/submissions', wrap(async (req, res) => {
   const id = intId(req.params.id);
-  const rows = await all(`SELECT x.id, x.title, x.members, x.description, x.link_url, x.status, x.created_at, x.assignment_id, u.name AS user_name, u.student_no,
+  const rows = await all(`SELECT x.id, x.title, x.members, x.description, x.link_url, x.status, x.created_at, x.assignment_id, x.portfolio_ok, x.featured, x.cover_file_id, u.name AS user_name, u.student_no,
      COALESCE((SELECT json_agg(json_build_object('id', f.id, 'name', f.name, 'mime', f.mime) ORDER BY sf.position) FROM submission_files sf JOIN files f ON f.id = sf.file_id WHERE sf.submission_id = x.id), '[]') AS files
      FROM submissions x LEFT JOIN users u ON u.id = x.user_id WHERE x.offering_id = $1 ORDER BY x.created_at DESC`, [id]);
   res.json(rows);
@@ -226,6 +226,17 @@ r.put('/submissions/:id', json, wrap(async (req, res) => {
   const st = ['submitted', 'published', 'hidden'];
   if (!st.includes(req.body?.status)) throw new UserError('상태 값이 올바르지 않습니다.');
   await q('UPDATE submissions SET status = $1, updated_at = now() WHERE id = $2', [req.body.status, intId(req.params.id)]);
+  res.json({ ok: true });
+}));
+
+// 작품 모음 설정: 대표 작품, 공개 동의(학생에게 따로 받았을 때), 대표 이미지
+r.put('/submissions/:id/portfolio', json, wrap(async (req, res) => {
+  const id = intId(req.params.id); const b = req.body || {};
+  const cur = await one('SELECT featured, portfolio_ok, cover_file_id FROM submissions WHERE id = $1', [id]);
+  if (!cur) throw new UserError('제출물을 찾지 못했습니다.', 404);
+  await q('UPDATE submissions SET featured=$1, portfolio_ok=$2, cover_file_id=$3, updated_at=now() WHERE id=$4', [
+    b.featured !== undefined ? !!b.featured : cur.featured, b.portfolio_ok !== undefined ? !!b.portfolio_ok : cur.portfolio_ok,
+    b.cover_file_id !== undefined ? (b.cover_file_id ? String(b.cover_file_id) : null) : cur.cover_file_id, id]);
   res.json({ ok: true });
 }));
 

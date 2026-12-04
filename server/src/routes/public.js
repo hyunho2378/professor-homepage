@@ -91,6 +91,23 @@ r.get('/offerings/:id', wrap(async (req, res) => {
 }));
 
 // 파일 하나씩 먼저 올림(구글 설문지처럼 고르는 즉시 올라가고 진행률이 보임). 제출 단추는 글과 파일 번호만 보냄
+// 작품 모음(교수님 포트폴리오): 공개한 작품 가운데 학생이 공개에 동의했거나 교수님이 직접 등록한 작품만, 전체 공개 강좌에서만 보임
+const WORK_SQL = `SELECT x.id, x.title, x.members, x.description, x.link_url, x.featured, x.cover_file_id, x.created_at, x.offering_id,
+    o.semester, o.school, s.title AS course_title,
+    COALESCE((SELECT json_agg(json_build_object('id', f.id, 'name', f.name, 'mime', f.mime) ORDER BY sf.position) FROM submission_files sf JOIN files f ON f.id = sf.file_id WHERE sf.submission_id = x.id), '[]') AS files
+  FROM submissions x JOIN offerings o ON o.id = x.offering_id JOIN subjects s ON s.id = o.subject_id
+  WHERE x.status = 'published' AND o.visibility = 'public' AND (x.portfolio_ok OR x.user_id IS NULL)`;
+const shapeWork = (w) => ({ ...w, semesterLabel: semesterLabel(w.semester) });
+r.get('/works', wrap(async (req, res) => {
+  const rows = await all(`${WORK_SQL} ORDER BY x.featured DESC, o.semester DESC, x.created_at DESC`);
+  res.json(rows.map(shapeWork));
+}));
+r.get('/works/:id', wrap(async (req, res) => {
+  const w = await one(`${WORK_SQL} AND x.id = $1`, [intId(req.params.id)]);
+  if (!w) throw new UserError('작품을 찾지 못했습니다.', 404);
+  res.json(shapeWork(w));
+}));
+
 r.post('/offerings/:id/uploads', upload.single('file'), wrap(async (req, res) => {
   const id = intId(req.params.id);
   const f = req.file;
@@ -145,8 +162,8 @@ r.post('/offerings/:id/submissions', express.json({ limit: '200kb' }), upload.ar
   const who = [u?.student_no, u?.name].filter(Boolean).join(' ') || '제출자';
   const ids = [...fileIds];
   for (const f of files) ids.push(await withSlot(async () => saveFile({ buffer: await takeBuffer(f), name: fixName(f.originalname), mime: f.mimetype, folderPath: [`${o.semester} ${o.title}`, '학생 제출', asg?.title || '작품', who], uploadedBy: req.session.userId })));
-  const s = await one(`INSERT INTO submissions (offering_id, user_id, title, members, description, link_url, assignment_id) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id, created_at`,
-    [id, req.session.userId, title, clean(req.body.members, 500), clean(req.body.description, 4000), link, asg?.id || null]);
+  const s = await one(`INSERT INTO submissions (offering_id, user_id, title, members, description, link_url, assignment_id, portfolio_ok) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id, created_at`,
+    [id, req.session.userId, title, clean(req.body.members, 500), clean(req.body.description, 4000), link, asg?.id || null, req.body.portfolio_ok === true || req.body.portfolio_ok === 'true']);
   for (let i = 0; i < ids.length; i++) await q('INSERT INTO submission_files (submission_id, file_id, position) VALUES ($1,$2,$3)', [s.id, ids[i], i]);
   res.json({ ok: true, id: s.id, createdAt: s.created_at });
 }));
@@ -183,7 +200,7 @@ async function canReadFile(req, fileId) {
   const ss = await all(`SELECT x.status, x.offering_id, x.user_id, o.visibility AS ov FROM submission_files sf JOIN submissions x ON x.id = sf.submission_id JOIN offerings o ON o.id = x.offering_id WHERE sf.file_id = $1`, [fileId]);
   for (const s of ss) {
     if (s.user_id && s.user_id === req.session?.userId) return true;
-    if (s.status === 'published' && s.ov === 'public') return true;
+    if (s.status === 'published' && s.ov === 'public') return true; // 작품 모음 포함
     if (s.status === 'published' && await memberRole(req, s.offering_id)) return true;
   }
   return false;

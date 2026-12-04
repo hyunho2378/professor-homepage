@@ -24,7 +24,7 @@ function sendOne(offeringId, file, onProgress, assignmentId) {
   });
 }
 
-const EMPTY = { title: '', members: '', description: '', link_url: '' };
+const EMPTY = { title: '', members: '', description: '', link_url: '', portfolio_ok: false };
 
 // 구글 설문지처럼 한 칸씩 위에서 아래로 쓰는 제출 화면
 export default function SubmitForm({ offeringId, onDone, assignments = [] }) {
@@ -182,6 +182,13 @@ export default function SubmitForm({ offeringId, onDone, assignments = [] }) {
       </div>
       <div className="gform-q">
         <TextInput label={`${n(5)}. 작품 주소(URL)`} help="웹사이트, 피그마, 유튜브처럼 주소로 보는 작품은 여기에 넣습니다. 30MB가 넘는 영상도 유튜브나 드라이브 주소로 넣어 주세요." value={f.link_url} onChange={set('link_url')} inputMode="url" placeholder="https://" />
+      </div>
+      <div className="gform-q">
+        <span className="field-label">{n(6)}. 작품 모음 공개</span>
+        <label className="gform-consent">
+          <input type="checkbox" checked={f.portfolio_ok} onChange={(e) => setF((x) => ({ ...x, portfolio_ok: e.target.checked }))} />
+          <span className="t-small">교수님이 고른 작품이면 홈페이지 작품 메뉴에 제목, 팀원, 설명, 이미지가 공개되는 데 동의합니다. 동의하지 않아도 제출과 성적에는 아무 영향이 없습니다.</span>
+        </label>
       </div>
       <div className="row">
         <button className="btn btn-primary" disabled={busy || uploading}>{uploading ? '파일 올리는 중' : busy ? '제출하는 중' : '제출'}</button>
