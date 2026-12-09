@@ -1,7 +1,8 @@
 import { Link, useParams } from 'react-router-dom';
 import { api, fileUrl } from '../lib/api.js';
 import { useLoad } from '../lib/useLoad.js';
-import { nb, lines } from '../lib/lines.js';
+import { nb } from '../lib/lines.js';
+import WorkInfo from '../components/WorkInfo.jsx';
 import { Loading, ErrorView } from '../components/ui.jsx';
 import { PageHead, PageBody } from '../components/Page.jsx';
 import { coverOf } from './Works.jsx';
@@ -25,8 +26,7 @@ export default function WorkDetail() {
       <PageBody>
         <article className="panel work-page">
           <div className="work-info">
-            {w.members && <p className="t-label">{w.members}</p>}
-            {lines(w.description).map((p, i) => <p key={i} className="t-body long">{nb(p)}</p>)}
+            <WorkInfo w={w} />
             <div className="row">
               {w.link_url && <a className="btn btn-primary" href={w.link_url} target="_blank" rel="noreferrer">작품 보러 가기</a>}
               {others.map((f) => <a key={f.id} className="btn btn-quiet" href={fileUrl(f.id)} target="_blank" rel="noreferrer">{f.name}</a>)}

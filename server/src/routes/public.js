@@ -78,7 +78,7 @@ r.get('/offerings/:id', wrap(async (req, res) => {
   const materials = mats.filter((m) => m.visibility === 'public' || member);
   const assignments = (await all('SELECT id, title, description, due_at, accept_late FROM assignments WHERE offering_id = $1 ORDER BY position, id', [id]))
     .map((a) => ({ ...a, closed: !!(a.due_at && !a.accept_late && new Date(a.due_at) < new Date()) }));
-  const works = await all(`SELECT x.id, x.title, x.members, x.description, x.link_url, x.status, x.created_at, x.user_id, x.assignment_id,
+  const works = await all(`SELECT x.id, x.title, x.team_name, x.members, x.description, x.link_url, x.status, x.created_at, x.user_id, x.assignment_id,
       COALESCE((SELECT json_agg(json_build_object('id', f.id, 'name', f.name, 'mime', f.mime, 'drive_id', CASE WHEN f.storage = 'drive' THEN f.drive_id END) ORDER BY sf.position) FROM submission_files sf JOIN files f ON f.id = sf.file_id WHERE sf.submission_id = x.id), '[]') AS files
     FROM submissions x WHERE x.offering_id = $1 ORDER BY x.created_at DESC`, [id]);
   const uid = req.session?.userId;
@@ -93,7 +93,7 @@ r.get('/offerings/:id', wrap(async (req, res) => {
 
 // 파일 하나씩 먼저 올림(구글 설문지처럼 고르는 즉시 올라가고 진행률이 보임). 제출 단추는 글과 파일 번호만 보냄
 // 작품 모음(교수님 포트폴리오): 공개한 작품 가운데 학생이 공개에 동의했거나 교수님이 직접 등록한 작품만, 전체 공개 강좌에서만 보임
-const WORK_SQL = `SELECT x.id, x.title, x.members, x.description, x.link_url, x.featured, x.cover_file_id, x.created_at, x.offering_id,
+const WORK_SQL = `SELECT x.id, x.title, x.team_name, x.members, x.description, x.link_url, x.featured, x.cover_file_id, x.created_at, x.offering_id,
     o.semester, o.school, s.title AS course_title,
     COALESCE((SELECT json_agg(json_build_object('id', f.id, 'name', f.name, 'mime', f.mime, 'drive_id', CASE WHEN f.storage = 'drive' THEN f.drive_id END) ORDER BY sf.position) FROM submission_files sf JOIN files f ON f.id = sf.file_id WHERE sf.submission_id = x.id), '[]') AS files
   FROM submissions x JOIN offerings o ON o.id = x.offering_id JOIN subjects s ON s.id = o.subject_id

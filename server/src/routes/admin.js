@@ -280,7 +280,7 @@ r.get('/offerings/:id/folder', wrap(async (req, res) => {
 
 r.get('/offerings/:id/submissions', wrap(async (req, res) => {
   const id = intId(req.params.id);
-  const rows = await all(`SELECT x.id, x.title, x.members, x.description, x.link_url, x.status, x.created_at, x.assignment_id, x.portfolio_ok, x.featured, x.cover_file_id, u.name AS user_name, u.student_no,
+  const rows = await all(`SELECT x.id, x.title, x.team_name, x.members, x.description, x.link_url, x.status, x.created_at, x.assignment_id, x.portfolio_ok, x.featured, x.cover_file_id, u.name AS user_name, u.student_no,
      COALESCE((SELECT json_agg(json_build_object('id', f.id, 'name', f.name, 'mime', f.mime) ORDER BY sf.position) FROM submission_files sf JOIN files f ON f.id = sf.file_id WHERE sf.submission_id = x.id), '[]') AS files
      FROM submissions x LEFT JOIN users u ON u.id = x.user_id WHERE x.offering_id = $1 ORDER BY x.created_at DESC`, [id]);
   res.json(rows);
@@ -345,7 +345,7 @@ r.post('/offerings/:id/works', upload.array('files', 10), wrap(async (req, res) 
   const ids = [];
   for (const f of files) ids.push(await withSlot(async () => saveFile({ buffer: await takeBuffer(f), name: fixName(f.originalname), mime: f.mimetype, folderPath: [folder, '학생 제출', `교수 등록 ${title}`.slice(0, 120)] })));
   const status = req.body.status === 'hidden' ? 'hidden' : 'published';
-  const s2 = await one('INSERT INTO submissions (offering_id, user_id, title, members, description, link_url, status) VALUES ($1,NULL,$2,$3,$4,$5,$6) RETURNING id', [id, title, clean(req.body.members, 500), clean(req.body.description, 4000), link, status]);
+  const s2 = await one('INSERT INTO submissions (offering_id, user_id, title, members, description, link_url, status, team_name) VALUES ($1,NULL,$2,$3,$4,$5,$6,$7) RETURNING id', [id, title, clean(req.body.members, 1000), clean(req.body.description, 4000), link, status, clean(req.body.team_name, 100)]);
   ids.push(...bigIds);
   for (let i = 0; i < ids.length; i++) await q('INSERT INTO submission_files (submission_id, file_id, position) VALUES ($1,$2,$3)', [s2.id, ids[i], i]);
   res.json({ ok: true, id: s2.id });
@@ -353,7 +353,7 @@ r.post('/offerings/:id/works', upload.array('files', 10), wrap(async (req, res) 
 r.put('/submissions/:id/info', json, wrap(async (req, res) => {
   const id = intId(req.params.id); const b = req.body || {};
   const title = clean(b.title, 200); if (!title) throw new UserError('제목을 입력해 주세요.');
-  await q('UPDATE submissions SET title=$1, members=$2, description=$3, updated_at=now() WHERE id=$4', [title, clean(b.members, 500), clean(b.description, 4000), id]);
+  await q('UPDATE submissions SET title=$1, members=$2, description=$3, team_name=$4, updated_at=now() WHERE id=$5', [title, clean(b.members, 1000), clean(b.description, 4000), clean(b.team_name, 100), id]);
   res.json({ ok: true });
 }));
 r.delete('/submissions/:id', wrap(async (req, res) => {
