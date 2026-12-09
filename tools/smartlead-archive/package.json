@@ -1,0 +1,1 @@
+{"name":"smartlead-archive","private":true,"type":"module","scripts":{"test":"node --test test/*.test.mjs"},"devDependencies":{"fake-indexeddb":"^6.2.9","linkedom":"^0.18.12"}}

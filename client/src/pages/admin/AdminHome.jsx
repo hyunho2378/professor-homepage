@@ -8,6 +8,7 @@ import { Loading, ErrorView, CopyRow, TextInput, Select, useToast, fmtDate } fro
 import { PageHead, PageBody, Panel, Empty } from '../../components/Page.jsx';
 import Checklist from '../../components/Checklist.jsx';
 import SchoolField from '../../components/SchoolField.jsx';
+import SmartleadArchive from '../../components/SmartleadArchive.jsx';
 import { useTour } from '../../components/Tour.jsx';
 
 const HOME_TOUR = [
@@ -52,6 +53,7 @@ export default function AdminHome() {
         <div className="layout-2">
           <div className="stack-panels">
             <Checklist d={d} />
+            <SmartleadArchive />
             <Panel title="진행 강좌" tour="now">{now.length === 0 ? <Empty>진행 강좌가 없습니다. 스마트리드 외부 도구를 한 번 누르면 자동으로 등록됩니다.</Empty> : <OfferingRows rows={now} />}</Panel>
             {past.length > 0 && <Panel title="과거 강좌"><OfferingRows rows={past} /></Panel>}
             <Panel title="강좌 추가" tour="add">

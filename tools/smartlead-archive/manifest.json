@@ -1,0 +1,33 @@
+{
+  "manifest_version": 3,
+  "name": "서주희 교수 스마트리드 자료 받기",
+  "version": "0.1.0",
+  "description": "로그인한 스마트리드에서 담당 강좌의 자료와 과제 제출물을 내려받습니다.",
+  "permissions": [
+    "downloads",
+    "scripting",
+    "alarms"
+  ],
+  "host_permissions": [
+    "https://smartlead.hallym.ac.kr/*"
+  ],
+  "action": {
+    "default_title": "스마트리드 자료 받기"
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://seojoohee-homepage.onrender.com/*",
+        "https://smartlead.hallym.ac.kr/*"
+      ],
+      "js": [
+        "bridge.js"
+      ]
+    }
+  ],
+  "minimum_chrome_version": "120"
+}
