@@ -306,8 +306,8 @@ dl.kv-list dd { font-size: var(--t-small-size); line-height: var(--t-small-line)
 .work-facts { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1.25rem; margin: 0; }
 .work-facts dt { color: var(--c-ink3, #4A4F5A); }
 .work-facts dd { margin: 0; }
-.work-members { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 0.75rem 1.25rem; }
-.work-members li { display: grid; gap: 0.125rem; }
+.work-members { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: 0.75rem 1.25rem; }
+.work-members li { display: grid; gap: 0.125rem; align-content: start; }
 .video-frame { margin: 0; display: grid; gap: var(--s-2, 0.5rem); }
 .video-frame iframe, .video-frame video { width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: var(--r); background: #000; }
 .work-shot { width: 100%; border-radius: var(--r); background: var(--c-bg); }
