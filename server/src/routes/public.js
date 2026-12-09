@@ -2,10 +2,11 @@ import express from 'express';
 import multer from 'multer';
 import crypto from 'node:crypto';
 import { q, one, all } from '../db.js';
-import { wrap, UserError, clean, intId, safeUrl } from '../util.js';
+import { wrap, UserError, clean, intId, safeUrl, logError } from '../util.js';
 import { createSession, destroySession, memberRole } from '../session.js';
 import { verifyLaunch, isInstructor } from '../lti.js';
-import { semesterOf, parseCourseTitle, semesterLabel, defaultStart, WEEKS } from '../semester.js';
+import { semesterOf, parseCourseTitle, semesterLabel, defaultStart, WEEKS, semesterForNewCourse, normTitle } from '../semester.js';
+import { canBeAdmin, addPending } from '../owners.js';
 import { saveFile, sendFile, fileById } from '../storage.js';
 
 const r = express.Router();
@@ -232,7 +233,7 @@ r.post('/lti/launch', express.urlencoded({ extended: false, limit: '200kb' }), w
   const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0];
   const computed = `${proto}://${host}${req.originalUrl.split('?')[0]}`;
   const err = await verifyLaunch(b, [process.env.LTI_LAUNCH_URL, computed], { key: process.env.LTI_CONSUMER_KEY, secret: process.env.LTI_SHARED_SECRET });
-  if (err) return res.status(401).type('html').send(launchError(err));
+  if (err) { await logError('스마트리드 접속', `${err} (강좌: ${clean(b.context_title, 120) || '알 수 없음'})`); return res.status(401).type('html').send(launchError(err)); }
   if (b.lti_message_type !== 'basic-lti-launch-request') return res.status(400).type('html').send(launchError('지원하지 않는 접속 종류입니다.'));
   const key = b.oauth_consumer_key; const ltiUser = String(b.user_id || '');
   if (!ltiUser) return res.status(400).type('html').send(launchError('사용자 정보가 오지 않았습니다.'));
@@ -248,8 +249,10 @@ r.post('/lti/launch', express.urlencoded({ extended: false, limit: '200kb' }), w
     let o = await one('SELECT id FROM offerings WHERE lti_context_id = $1', [ctxKey]);
     if (!o) {
       const parsed = parseCourseTitle(b.context_title || b.context_label || '');
-      const semester = parsed.semester || semesterOf();
-      const subj = await one(`INSERT INTO subjects (title) VALUES ($1) ON CONFLICT (title) DO UPDATE SET title = EXCLUDED.title RETURNING id`, [parsed.title]);
+      const semester = parsed.semester || semesterForNewCourse();
+      const subjects = await all('SELECT id, title FROM subjects ORDER BY id');
+      const subj = subjects.find((x) => normTitle(x.title) === normTitle(parsed.title))
+        || await one(`INSERT INTO subjects (title) VALUES ($1) ON CONFLICT (title) DO UPDATE SET title = EXCLUDED.title RETURNING id`, [parsed.title]);
       const free = await one('SELECT id FROM offerings WHERE subject_id = $1 AND semester = $2 AND lti_context_id IS NULL ORDER BY id LIMIT 1', [subj.id, semester]);
       if (free) { await q('UPDATE offerings SET lti_context_id = $1, title_raw = $2, section_code = $3 WHERE id = $4', [ctxKey, clean(b.context_title, 300), parsed.section, free.id]); o = free; }
       else {
@@ -258,10 +261,14 @@ r.post('/lti/launch', express.urlencoded({ extended: false, limit: '200kb' }), w
       }
     }
     offeringId = o.id;
+    await q('UPDATE offerings SET last_launch_at = now() WHERE id = $1', [offeringId]);
     await q(`INSERT INTO enrollments (user_id, offering_id, role) VALUES ($1,$2,$3) ON CONFLICT (user_id, offering_id) DO UPDATE SET role = EXCLUDED.role`, [user.id, offeringId, instructor ? 'instructor' : 'learner']);
   }
-  await createSession(res, { userId: user.id, isAdmin: instructor });
-  res.redirect(303, offeringId ? `/courses/${offeringId}${instructor ? '?from=smartlead' : ''}` : '/');
+  // 교수 권한으로 들어와도 관리자가 되는 사람은 교수님 본인과 교수님이 승인한 사람뿐(공동 교수나 조교가 사이트 전체를 바꾸지 못하게)
+  const admin = instructor && await canBeAdmin(user.id, name);
+  if (instructor && !admin) await addPending(user.id);
+  await createSession(res, { userId: user.id, isAdmin: admin });
+  res.redirect(303, offeringId ? `/courses/${offeringId}${admin ? '?from=smartlead' : instructor ? '?pending=admin' : ''}` : '/');
 }));
 
 function launchError(msg) {

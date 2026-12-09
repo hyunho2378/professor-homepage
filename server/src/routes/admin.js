@@ -5,6 +5,7 @@ import { wrap, UserError, clean, intId, safeUrl, VIS_OFFERING, VIS_MATERIAL } fr
 import { requireAdmin } from '../session.js';
 import { saveFile, driveStatus, backupToDrive, driveFolderUrl } from '../storage.js';
 import { semesterOf, semesterLabel, defaultStart, WEEKS } from '../semester.js';
+import { admins, pending, approve, revoke, people } from '../owners.js';
 import { upload, fixName } from './public.js';
 
 const r = express.Router();
@@ -123,10 +124,11 @@ r.post('/offerings/:id/weeks/order', json, wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
-// 지난 학기 구성(주차와 링크, 파일 자료)을 이번 학기로 복사
-r.post('/offerings/:id/copy-from/:from', wrap(async (req, res) => {
-  const id = intId(req.params.id); const from = intId(req.params.from);
+// 지난 학기 구성(주차와 링크, 파일 자료, 과제)을 이번 학기로 복사. 과제 마감일은 개강일 차이만큼 옮김
+async function copyOffering(id, from) {
   if (id === from) throw new UserError('같은 학기에서는 가져올 수 없습니다.');
+  const [to, src0] = [await one('SELECT * FROM offerings WHERE id = $1', [id]), await one('SELECT * FROM offerings WHERE id = $1', [from])];
+  if (!to || !src0) throw new UserError('강좌를 찾지 못했습니다.', 404);
   await q(`DELETE FROM weeks w WHERE w.offering_id = $1 AND w.title = '' AND w.body = '' AND NOT EXISTS (SELECT 1 FROM materials m WHERE m.week_id = w.id)`, [id]);
   const existing = await one('SELECT count(*)::int AS n FROM weeks WHERE offering_id = $1', [id]);
   const src = await all('SELECT * FROM weeks WHERE offering_id = $1 ORDER BY position, id', [from]);
@@ -134,10 +136,70 @@ r.post('/offerings/:id/copy-from/:from', wrap(async (req, res) => {
   for (const w of src) { const n = await one('INSERT INTO weeks (offering_id, position, title, body) VALUES ($1,$2,$3,$4) RETURNING id', [id, ++pos, w.title, w.body]); map.set(w.id, n.id); }
   const mats = await all('SELECT * FROM materials WHERE offering_id = $1 ORDER BY position, id', [from]);
   for (const m of mats) await q('INSERT INTO materials (offering_id, week_id, kind, title, url, file_id, visibility, position) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)', [id, m.week_id ? map.get(m.week_id) || null : null, m.kind, m.title, m.url, m.file_id, m.visibility, m.position]);
-  const src2 = await one('SELECT o.summary, s.description FROM offerings o JOIN subjects s ON s.id=o.subject_id WHERE o.id=$1', [from]);
-  await q("UPDATE offerings SET summary = CASE WHEN summary = '' THEN $1 ELSE summary END WHERE id = $2", [src2?.summary || '', id]);
-  res.json({ ok: true, weeks: src.length, materials: mats.length });
+  const day = (d, sem) => new Date(`${(d ? new Date(d).toISOString().slice(0, 10) : defaultStart(sem))}T00:00:00Z`).getTime();
+  const shift = day(to.starts_on, to.semester) - day(src0.starts_on, src0.semester);
+  const have = new Set((await all('SELECT title FROM assignments WHERE offering_id = $1', [id])).map((a) => a.title));
+  const asg = (await all('SELECT * FROM assignments WHERE offering_id = $1 ORDER BY position, id', [from])).filter((a) => !have.has(a.title));
+  let apos = (await one('SELECT COALESCE(max(position), 0)::int AS p FROM assignments WHERE offering_id = $1', [id])).p;
+  for (const a of asg) await q('INSERT INTO assignments (offering_id, title, description, due_at, accept_late, position) VALUES ($1,$2,$3,$4,$5,$6)', [id, a.title, a.description, a.due_at && Number.isFinite(shift) ? new Date(new Date(a.due_at).getTime() + shift).toISOString() : null, a.accept_late, ++apos]);
+  await q("UPDATE offerings SET summary = CASE WHEN summary = '' THEN $1 ELSE summary END, copied_from = $2 WHERE id = $3", [src0.summary || '', from, id]);
+  return { weeks: src.length, materials: mats.length, assignments: asg.length };
+}
+
+// 같은 과목의 바로 전 학기 가운데 내용이 있는 강좌
+export async function lastOffering(id) {
+  const o = await one('SELECT subject_id, semester, copied_from FROM offerings WHERE id = $1', [id]);
+  if (!o) return null;
+  return one(`SELECT o.id, o.semester, o.school,
+      (SELECT count(*)::int FROM weeks w WHERE w.offering_id = o.id AND (w.title <> '' OR w.body <> '')) AS weeks,
+      (SELECT count(*)::int FROM materials m WHERE m.offering_id = o.id) AS materials,
+      (SELECT count(*)::int FROM assignments a WHERE a.offering_id = o.id) AS assignments
+    FROM offerings o WHERE o.subject_id = $1 AND o.id <> $2 AND o.semester <= $3
+      AND (EXISTS (SELECT 1 FROM materials m WHERE m.offering_id = o.id) OR EXISTS (SELECT 1 FROM weeks w WHERE w.offering_id = o.id AND (w.title <> '' OR w.body <> '')))
+    ORDER BY o.semester DESC, o.id DESC LIMIT 1`, [o.subject_id, id, o.semester]);
+}
+
+r.post('/offerings/:id/copy-from/:from', wrap(async (req, res) => {
+  res.json({ ok: true, ...await copyOffering(intId(req.params.id), intId(req.params.from)) });
 }));
+
+// 원클릭: 바로 전 학기 내용을 그대로 불러옴. 두 번 누르면 겹치지 않게 막음
+r.get('/offerings/:id/copy-last', wrap(async (req, res) => {
+  const id = intId(req.params.id);
+  const o = await one('SELECT copied_from FROM offerings WHERE id = $1', [id]);
+  const last = await lastOffering(id);
+  res.json({ done: !!o?.copied_from, from: last ? { ...last, semesterLabel: semesterLabel(last.semester) } : null });
+}));
+r.post('/offerings/:id/copy-last', wrap(async (req, res) => {
+  const id = intId(req.params.id);
+  const o = await one('SELECT copied_from FROM offerings WHERE id = $1', [id]);
+  if (o?.copied_from) throw new UserError('이미 지난 학기 내용을 불러왔습니다.');
+  const last = await lastOffering(id);
+  if (!last) throw new UserError('불러올 지난 학기 강좌가 없습니다.');
+  res.json({ ok: true, from: { id: last.id, semesterLabel: semesterLabel(last.semester) }, ...await copyOffering(id, last.id) });
+}));
+
+// 스마트리드 연결에 필요한 값 한곳에서 보기와 복사. 연결 상태와 실패 기록, 관리자 승인
+r.get('/lti', wrap(async (req, res) => {
+  const base = process.env.PUBLIC_URL || `${req.headers['x-forwarded-proto'] || req.protocol}://${req.headers['x-forwarded-host'] || req.headers.host}`;
+  const courses = await all(`SELECT o.id, o.semester, s.title, o.lti_context_id IS NOT NULL AS linked, o.last_launch_at,
+      (SELECT count(*)::int FROM enrollments e WHERE e.offering_id = o.id AND e.role = 'learner') AS learners
+    FROM offerings o JOIN subjects s ON s.id = o.subject_id WHERE o.visibility <> 'hidden' OR o.lti_context_id IS NOT NULL ORDER BY o.semester DESC, s.title`);
+  res.json({
+    values: { toolName: '서주희 교수 홈페이지', launchUrl: process.env.LTI_LAUNCH_URL || `${base}/api/lti/launch`, consumerKey: process.env.LTI_CONSUMER_KEY || '', secret: process.env.LTI_SHARED_SECRET || '' },
+    settings: [
+      { label: '기동 컨테이너', value: '새 창' },
+      { label: '이름 보내기', value: '항상' },
+      { label: '이메일 보내기', value: '안 함' },
+      { label: '성적 받기', value: '안 함' },
+    ],
+    courses: courses.map((c) => ({ ...c, semesterLabel: semesterLabel(c.semester) })),
+    failures: await all("SELECT at, message FROM error_log WHERE where_ = '스마트리드 접속' ORDER BY at DESC LIMIT 5"),
+    admins: await people(await admins()), pending: await people(await pending()),
+  });
+}));
+r.post('/lti/approve/:uid', wrap(async (req, res) => { await approve(intId(req.params.uid)); res.json({ ok: true }); }));
+r.post('/lti/revoke/:uid', wrap(async (req, res) => { await revoke(intId(req.params.uid)); res.json({ ok: true }); }));
 
 r.post('/offerings/:id/materials', upload.array('files', 10), wrap(async (req, res) => {
   const id = intId(req.params.id);

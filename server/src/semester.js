@@ -31,3 +31,15 @@ export function defaultStart(semester = '') {
   return m[2] === '1' ? `${m[1]}-03-02` : `${m[1]}-09-01`;
 }
 export const WEEKS = 16;
+
+// 스마트리드에서 처음 보는 강좌의 학기. 1월에 여는 강좌는 다가올 1학기, 7월에 여는 강좌는 다가올 2학기로 봄
+export function semesterForNewCourse(date = new Date()) {
+  const kst = new Date(date.getTime() + 9 * 3600 * 1000);
+  const y = kst.getUTCFullYear(); const m = kst.getUTCMonth() + 1;
+  if (m === 1) return `${y}-1`;
+  if (m === 7) return `${y}-2`;
+  return semesterOf(date);
+}
+
+// 과목명 비교용. 띄어쓰기와 문장부호, 대소문자 차이는 같은 과목으로 봄
+export const normTitle = (s = '') => String(s).toLowerCase().replace(/[^0-9a-z\uac00-\ud7a3]/g, '');

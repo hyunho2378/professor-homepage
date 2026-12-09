@@ -32,3 +32,15 @@ test('학기 계산(한국 시간)', () => {
   assert.equal(semesterOf(new Date('2027-03-02T00:00:00Z')), '2027-1');
   assert.equal(semesterOf(new Date('2027-08-20T00:00:00Z')), '2027-2');
 });
+
+import { semesterForNewCourse, normTitle } from '../src/semester.js';
+test('새 강좌 학기: 1월은 다가올 1학기, 7월은 다가올 2학기', () => {
+  assert.equal(semesterForNewCourse(new Date('2027-01-20T03:00:00Z')), '2027-1');
+  assert.equal(semesterForNewCourse(new Date('2027-07-20T03:00:00Z')), '2027-2');
+  assert.equal(semesterForNewCourse(new Date('2027-03-05T03:00:00Z')), '2027-1');
+  assert.equal(semesterForNewCourse(new Date('2027-12-05T03:00:00Z')), '2027-2');
+});
+test('과목명 비교: 띄어쓰기와 문장부호 차이는 같은 과목', () => {
+  assert.equal(normTitle('엔터컬처와 K-콘텐츠'), normTitle('엔터컬처와K콘텐츠'));
+  assert.notEqual(normTitle('문화콘텐츠기초'), normTitle('문화원형과 고전콘텐츠'));
+});
