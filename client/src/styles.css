@@ -300,6 +300,8 @@ dl.kv-list dd { font-size: var(--t-small-size); line-height: var(--t-small-line)
 .work-page { padding: var(--l-panelY) var(--l-panelX); display: grid; gap: var(--s-6); }
 .work-info { display: grid; gap: var(--s-3); max-width: 46rem; }
 .work-info p { word-break: keep-all; text-wrap: pretty; }
+.video-frame { margin: 0; display: grid; gap: var(--s-2, 0.5rem); }
+.video-frame iframe, .video-frame video { width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: var(--r); background: #000; }
 .work-shot { width: 100%; border-radius: var(--r); background: var(--c-bg); }
 
 .cover-pick { width: 56px; height: 56px; padding: 0; border: 0; border-radius: var(--r); overflow: hidden; background: var(--c-bg); cursor: pointer; }

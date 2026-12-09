@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { fileUrl } from '../lib/api.js';
+import VideoPlayer, { isVideo } from './VideoPlayer.jsx';
 
-export const firstImage = (w) => (w.files || []).find((f) => /^image\//.test(f.mime));
+export const firstImage = (w) => (w.files || []).find((f) => /^image\//.test(f.mime)) || (w.files || []).find(isVideo);
 
 export function WorkGrid({ works }) {
   const [open, setOpen] = useState(null);
@@ -34,7 +35,8 @@ function WorkDialog({ w, onClose }) {
     window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
   const imgs = (w.files || []).filter((f) => /^image\//.test(f.mime));
-  const others = (w.files || []).filter((f) => !/^image\//.test(f.mime));
+  const videos = (w.files || []).filter(isVideo);
+  const others = (w.files || []).filter((f) => !/^image\//.test(f.mime) && !isVideo(f));
   return (
     <div className="dialog-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="dialog stack-6" role="dialog" aria-modal="true" aria-label={w.title} style={{ width: 'min(100%, 920px)', maxHeight: '90vh', overflow: 'auto' }}>
@@ -43,6 +45,7 @@ function WorkDialog({ w, onClose }) {
           <button className="btn btn-quiet btn-sm" onClick={onClose}>닫기</button>
         </div>
         {w.description && <p className="t-body soft pre long">{w.description}</p>}
+        {videos.map((f) => <VideoPlayer key={f.id} f={f} />)}
         {imgs.map((f) => <img key={f.id} src={fileUrl(f.id, 1800)} alt={f.name} style={{ width: '100%', borderRadius: 'var(--r)', boxShadow: 'var(--e1)' }} />)}
         <div className="row">
           {w.link_url && <a className="btn btn-primary" href={w.link_url} target="_blank" rel="noreferrer">URL 열기</a>}

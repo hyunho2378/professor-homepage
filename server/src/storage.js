@@ -96,7 +96,7 @@ export async function appendBigUpload(sess, offset, buf, uploadedBy = null) {
 
 export async function sendFile(res, file, { download = false, width = 0 } = {}) {
   if (file.storage === 'drive') {
-    if (width && /^image\//.test(file.mime)) return res.redirect(302, `https://drive.google.com/thumbnail?id=${encodeURIComponent(file.drive_id)}&sz=w${width}`);
+    if (width && /^(image|video)\//.test(file.mime)) return res.redirect(302, `https://drive.google.com/thumbnail?id=${encodeURIComponent(file.drive_id)}&sz=w${width}`);
     if (download) return res.redirect(302, `https://drive.google.com/uc?export=download&id=${encodeURIComponent(file.drive_id)}`);
     return res.redirect(302, file.view_url || `https://drive.google.com/file/d/${encodeURIComponent(file.drive_id)}/view`);
   }

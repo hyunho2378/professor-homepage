@@ -53,7 +53,7 @@ r.get('/courses', wrap(async (req, res) => {
       (SELECT count(*)::int FROM submissions x WHERE x.offering_id = o.id AND x.status = 'published') AS work_count,
       (SELECT count(*)::int FROM materials m WHERE m.offering_id = o.id) AS material_count,
       (SELECT f.id FROM submissions x JOIN submission_files sf ON sf.submission_id = x.id JOIN files f ON f.id = sf.file_id
-         WHERE x.offering_id = o.id AND x.status = 'published' AND f.mime LIKE 'image/%' ORDER BY x.created_at DESC, sf.position LIMIT 1) AS cover_file_id
+         WHERE x.offering_id = o.id AND x.status = 'published' AND (f.mime LIKE 'image/%' OR f.mime LIKE 'video/%') ORDER BY (f.mime LIKE 'image/%') DESC, x.created_at DESC, sf.position LIMIT 1) AS cover_file_id
     FROM offerings o JOIN subjects s ON s.id = o.subject_id ORDER BY o.semester DESC, s.title`);
   const visible = rows.filter((o) => mine === null || o.visibility === 'public' || (o.visibility === 'members' && mine.includes(o.id)));
   const bySubject = new Map();
@@ -79,7 +79,7 @@ r.get('/offerings/:id', wrap(async (req, res) => {
   const assignments = (await all('SELECT id, title, description, due_at, accept_late FROM assignments WHERE offering_id = $1 ORDER BY position, id', [id]))
     .map((a) => ({ ...a, closed: !!(a.due_at && !a.accept_late && new Date(a.due_at) < new Date()) }));
   const works = await all(`SELECT x.id, x.title, x.members, x.description, x.link_url, x.status, x.created_at, x.user_id, x.assignment_id,
-      COALESCE((SELECT json_agg(json_build_object('id', f.id, 'name', f.name, 'mime', f.mime) ORDER BY sf.position) FROM submission_files sf JOIN files f ON f.id = sf.file_id WHERE sf.submission_id = x.id), '[]') AS files
+      COALESCE((SELECT json_agg(json_build_object('id', f.id, 'name', f.name, 'mime', f.mime, 'drive_id', CASE WHEN f.storage = 'drive' THEN f.drive_id END) ORDER BY sf.position) FROM submission_files sf JOIN files f ON f.id = sf.file_id WHERE sf.submission_id = x.id), '[]') AS files
     FROM submissions x WHERE x.offering_id = $1 ORDER BY x.created_at DESC`, [id]);
   const uid = req.session?.userId;
   const published = works.filter((w) => w.status === 'published').map(({ user_id, ...w }) => w);
@@ -95,7 +95,7 @@ r.get('/offerings/:id', wrap(async (req, res) => {
 // 작품 모음(교수님 포트폴리오): 공개한 작품 가운데 학생이 공개에 동의했거나 교수님이 직접 등록한 작품만, 전체 공개 강좌에서만 보임
 const WORK_SQL = `SELECT x.id, x.title, x.members, x.description, x.link_url, x.featured, x.cover_file_id, x.created_at, x.offering_id,
     o.semester, o.school, s.title AS course_title,
-    COALESCE((SELECT json_agg(json_build_object('id', f.id, 'name', f.name, 'mime', f.mime) ORDER BY sf.position) FROM submission_files sf JOIN files f ON f.id = sf.file_id WHERE sf.submission_id = x.id), '[]') AS files
+    COALESCE((SELECT json_agg(json_build_object('id', f.id, 'name', f.name, 'mime', f.mime, 'drive_id', CASE WHEN f.storage = 'drive' THEN f.drive_id END) ORDER BY sf.position) FROM submission_files sf JOIN files f ON f.id = sf.file_id WHERE sf.submission_id = x.id), '[]') AS files
   FROM submissions x JOIN offerings o ON o.id = x.offering_id JOIN subjects s ON s.id = o.subject_id
   WHERE x.status = 'published' AND o.visibility = 'public' AND (x.portfolio_ok OR x.user_id IS NULL)`;
 const shapeWork = (w) => ({ ...w, semesterLabel: semesterLabel(w.semester) });

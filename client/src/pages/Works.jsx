@@ -7,7 +7,7 @@ import { nb } from '../lib/lines.js';
 import { Loading, ErrorView, Segmented } from '../components/ui.jsx';
 import { PageHead, PageBody, Panel, Empty } from '../components/Page.jsx';
 
-export const coverOf = (w) => (w.files || []).find((f) => f.id === w.cover_file_id) || (w.files || []).find((f) => /^image\//.test(f.mime));
+export const coverOf = (w) => (w.files || []).find((f) => f.id === w.cover_file_id) || (w.files || []).find((f) => /^image\//.test(f.mime)) || (w.files || []).find((f) => /^video\//.test(f.mime));
 
 export function WorkTile({ w }) {
   const img = coverOf(w);

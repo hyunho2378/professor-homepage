@@ -5,6 +5,7 @@ import { nb, lines } from '../lib/lines.js';
 import { Loading, ErrorView } from '../components/ui.jsx';
 import { PageHead, PageBody } from '../components/Page.jsx';
 import { coverOf } from './Works.jsx';
+import VideoPlayer, { isVideo } from '../components/VideoPlayer.jsx';
 
 export default function WorkDetail() {
   const { id } = useParams();
@@ -13,8 +14,9 @@ export default function WorkDetail() {
   if (error) return <PageBody><ErrorView error={error} onRetry={reload} /></PageBody>;
   const cover = coverOf(w);
   const imgs = (w.files || []).filter((f) => /^image\//.test(f.mime));
-  const ordered = cover ? [cover, ...imgs.filter((f) => f.id !== cover.id)] : imgs;
-  const others = (w.files || []).filter((f) => !/^image\//.test(f.mime));
+  const ordered = cover && /^image\//.test(cover.mime) ? [cover, ...imgs.filter((f) => f.id !== cover.id)] : imgs;
+  const videos = (w.files || []).filter(isVideo);
+  const others = (w.files || []).filter((f) => !/^image\//.test(f.mime) && !isVideo(f));
   return (
     <div className="page-fade">
       <PageHead crumb={[{ label: '작품', to: '/works' }]} title={nb(w.title)}>
@@ -31,6 +33,7 @@ export default function WorkDetail() {
               <Link className="btn btn-text" to={`/courses/${w.offering_id}`}>강좌 보기</Link>
             </div>
           </div>
+          {videos.map((f) => <VideoPlayer key={f.id} f={f} />)}
           {ordered.map((f) => <img key={f.id} className="work-shot" src={fileUrl(f.id, 1800)} alt={f.name} />)}
         </article>
       </PageBody>
