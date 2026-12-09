@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api, fileUrl } from '../../lib/api.js';
+import { bigUpload } from '../../lib/bigUpload.js';
 import { useLoad } from '../../lib/useLoad.js';
 import { Loading, ErrorView, TextInput, Segmented, Select, FileDrop, useToast, useConfirm, fmtDate } from '../../components/ui.jsx';
 import { extOf, subStatus, subTag } from '../../lib/labels.js';
@@ -17,7 +18,7 @@ const EDIT_TOUR = [
   { target: 'weeks', title: '주차 별 학습 활동', body: '스마트리드처럼 16주차가 날짜와 함께 미리 만들어져 있습니다. 주차 날짜는 오른쪽 개강일을 기준으로 정해집니다.' },
   { target: 'week-row', title: '주차 수정', body: '수정을 누르면 그 주차의 주제와 내용을 쓰고, 강의자료 파일을 올리거나 URL링크를 넣을 수 있습니다.', note: '쓴 내용은 저장을 눌러야 반영됩니다.' },
   { target: 'loose', title: '강의자료', body: '강의계획서처럼 주차와 상관없는 자료를 올립니다. 파일은 끌어다 놓거나 눌러서 고르고, 큰 영상은 URL링크 추가로 넣습니다.', note: '파일 하나는 30MB까지 올라갑니다.' },
-  { target: 'subs', title: '제출물', body: '학생이 올린 작품입니다. 공개를 누른 작품만 강좌 화면의 학생 작품에 보입니다. 지난 학기 작품은 작품 직접 등록으로 넣을 수 있습니다.' },
+  { target: 'subs', title: '제출물', body: '학생이 올린 작품입니다. 공개를 누른 작품만 강좌 화면의 학생 작품에 보입니다. 지난 학기 작품은 최종본 올리기로 넣을 수 있습니다.' },
   { target: 'settings', title: '강좌 설정', body: '전체 공개는 누구나, 수강생 공개는 스마트리드로 들어온 학생만, 비공개는 교수님만 봅니다. 개강일을 바꾸면 주차 날짜가 함께 바뀝니다.' },
   { target: 'copy', title: '가져오기', body: '같은 강좌를 다시 열 때 지난 학기 주차와 강의자료를 한 번에 복사합니다.' },
   { target: 'student-view', title: '학생화면', body: '학생에게 보이는 모습을 그대로 확인합니다.' },
@@ -231,16 +232,35 @@ function MaterialsEditor({ d, weekId, mats, onChange }) {
   );
 }
 
+function Slot({ label, accept, offeringId, title, value, onChange }) {
+  const toast = useToast(); const [pct, setPct] = useState(null); const inp = useRef(null);
+  const pick = async (file) => {
+    if (!file) return; setPct(0);
+    try { const r = await bigUpload(offeringId, file, { title, onProgress: setPct }); onChange(r); }
+    catch (e) { toast(e.message, true); } finally { setPct(null); }
+  };
+  return (
+    <div className="field">
+      <span className="field-label">{label}</span>
+      <div className="row">
+        <button type="button" className="btn btn-quiet btn-sm" disabled={pct !== null} onClick={() => inp.current?.click()}>{pct !== null ? `${pct}%` : '업로드'}</button>
+        {value && <span className="t-small">{value.name}</span>}
+      </div>
+      <input ref={inp} type="file" hidden accept={accept} onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }} />
+    </div>
+  );
+}
+
 function WorkForm({ offeringId, initial, onDone, onCancel }) {
   const toast = useToast();
   const [f, setF] = useState(initial || { title: '', members: '', description: '', link_url: '' });
-  const [files, setFiles] = useState([]); const [busy, setBusy] = useState(false);
+  const [ppt, setPpt] = useState(null); const [video, setVideo] = useState(null); const [busy, setBusy] = useState(false);
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
   const save = async (e) => {
     e.preventDefault(); setBusy(true);
     try {
       if (initial) await api.put(`/admin/submissions/${initial.id}/info`, f);
-      else { const fd = new FormData(); Object.entries(f).forEach(([k, v]) => fd.append(k, v)); files.forEach((x) => fd.append('files', x)); await api.post(`/admin/offerings/${offeringId}/works`, fd); }
+      else { const fd = new FormData(); Object.entries(f).forEach(([k, v]) => fd.append(k, v)); fd.append('file_ids', [ppt, video].filter(Boolean).map((x) => x.fileId).join(',')); await api.post(`/admin/offerings/${offeringId}/works`, fd); }
       toast(initial ? '수정되었습니다.' : '등록되었습니다. 학생 작품에 공개됩니다.'); onDone();
     } catch (e2) { toast(e2.message, true); } finally { setBusy(false); }
   };
@@ -249,8 +269,9 @@ function WorkForm({ offeringId, initial, onDone, onCancel }) {
       <TextInput label="제목" value={f.title} onChange={set('title')} />
       <TextInput label="팀원" value={f.members} onChange={set('members')} help="학번 이름 순으로 입력" />
       <TextInput label="설명" multiline rows={3} value={f.description} onChange={set('description')} />
-      {!initial && <TextInput label="URL" value={f.link_url} onChange={set('link_url')} placeholder="https://" inputMode="url" />}
-      {!initial && <div className="field"><span className="field-label">첨부파일</span><FileDrop onFiles={(x) => setFiles((p) => [...p, ...x].slice(0, 10))} help="파일당 최대 30MB" />{files.length > 0 && <p className="t-small soft">{files.map((x) => x.name).join(' / ')}</p>}</div>}
+      {!initial && <Slot label="발표 자료" accept=".ppt,.pptx,.pdf,.key" offeringId={offeringId} title={f.title} value={ppt} onChange={setPpt} />}
+      {!initial && <Slot label="영상" accept="video/*,.mp4,.mov" offeringId={offeringId} title={f.title} value={video} onChange={setVideo} />}
+      {!initial && <TextInput label="영상 주소(URL)" value={f.link_url} onChange={set('link_url')} placeholder="https://" inputMode="url" />}
       <div className="row"><button className="btn btn-primary btn-sm" disabled={busy}>{busy ? '저장 중' : initial ? '저장' : '등록'}</button><button type="button" className="btn btn-text btn-sm" onClick={onCancel}>취소</button></div>
     </form>
   );
@@ -273,7 +294,7 @@ function Submissions({ list, onChange, offeringId, assignments }) {
   return (
     <Panel title="제출물" id="subs" tour="subs" actions={<>
       <button className="btn btn-text btn-sm" onClick={() => openFolder(offeringId, 'part=submissions', toast)}>드라이브 폴더</button>
-      {!adding && <button className="btn btn-quiet btn-sm" onClick={() => setAdding(true)}>작품 직접 등록</button>}
+      {!adding && <button className="btn btn-quiet btn-sm" onClick={() => setAdding(true)}>최종본 올리기</button>}
     </>}>
       {adding && <WorkForm offeringId={offeringId} onDone={() => { setAdding(false); onChange(); }} onCancel={() => setAdding(false)} />}
       {assignments.length > 0 && <Segmented value={pick} onChange={setPick} options={tabs} />}

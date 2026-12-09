@@ -64,6 +64,25 @@ function doPost(e) {
       }
       return out_({ ok: true, id: file.getId(), url: file.getUrl() });
     }
+    if (body.action === 'resumable') {
+      // 큰 파일: 드라이브 이어올리기 주소를 만들어 돌려줌. 파일 조각은 사이트 서버가 이 주소로 보낸다
+      lock.waitLock(30000);
+      var dest = folderFor_(body.folderPath);
+      lock.releaseLock();
+      var meta = { name: String(body.name || 'file'), mimeType: body.mimeType || 'application/octet-stream', parents: [dest.getId()] };
+      var resp = UrlFetchApp.fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true', {
+        method: 'post', contentType: 'application/json; charset=UTF-8', muteHttpExceptions: true, payload: JSON.stringify(meta),
+        headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), 'X-Upload-Content-Type': meta.mimeType, 'X-Upload-Content-Length': String(body.size || 0) }
+      });
+      var hs = resp.getAllHeaders(); var loc = hs['Location'] || hs['location'];
+      if (resp.getResponseCode() >= 300 || !loc) return out_({ ok: false, error: '드라이브 올리기 주소를 만들지 못했습니다.' });
+      return out_({ ok: true, sessionUrl: loc });
+    }
+    if (body.action === 'share') {
+      var f = DriveApp.getFileById(String(body.id || ''));
+      try { f.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (err) {}
+      return out_({ ok: true, id: f.getId(), url: f.getUrl(), size: f.getSize() });
+    }
     if (body.action === 'folder') {
       // 관리 화면의 "드라이브 폴더 열기" 단추용. 폴더가 없으면 만들고 주소를 돌려줌
       lock.waitLock(30000);

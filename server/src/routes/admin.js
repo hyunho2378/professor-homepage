@@ -3,7 +3,8 @@ import express from 'express';
 import { q, one, all, dbKind } from '../db.js';
 import { wrap, UserError, clean, intId, safeUrl, VIS_OFFERING, VIS_MATERIAL } from '../util.js';
 import { requireAdmin } from '../session.js';
-import { saveFile, driveStatus, backupToDrive, driveFolderUrl } from '../storage.js';
+import { saveFile, driveStatus, backupToDrive, driveFolderUrl, startBigUpload, appendBigUpload, MAX_BIG } from '../storage.js';
+import crypto from 'node:crypto';
 import { semesterOf, semesterLabel, defaultStart, WEEKS } from '../semester.js';
 import { admins, pending, approve, revoke, people } from '../owners.js';
 import { upload, fixName } from './public.js';
@@ -302,18 +303,50 @@ r.put('/submissions/:id/portfolio', json, wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
+// 큰 파일 조각 올리기: 시작, 조각 보내기. 조각은 8MB 단위
+const bigSessions = new Map();
+r.post('/offerings/:id/uploads', json, wrap(async (req, res) => {
+  const id = intId(req.params.id); const b = req.body || {};
+  const size = Number(b.size);
+  if (!b.name || !Number.isFinite(size) || size <= 0) throw new UserError('파일 정보를 읽지 못했습니다.');
+  if (size > MAX_BIG) throw new UserError('파일은 1GB까지 올릴 수 있습니다.');
+  const folder = await offeringFolder(id);
+  const title = clean(b.title, 100) || '최종본';
+  const sess = await startBigUpload({ name: b.name, mime: b.mime, size, folderPath: [folder, '학생 제출', `교수 등록 ${title}`.slice(0, 120)] });
+  const uid = crypto.randomUUID();
+  sess.received = 0; sess.at = Date.now(); bigSessions.set(uid, sess);
+  for (const [k, v] of bigSessions) if (Date.now() - v.at > 6 * 3600000) bigSessions.delete(k);
+  res.json({ ok: true, uploadId: uid, chunk: 8 * 1024 * 1024 });
+}));
+r.put('/uploads/:uid', express.raw({ type: '*/*', limit: '9mb' }), wrap(async (req, res) => {
+  const sess = bigSessions.get(req.params.uid);
+  if (!sess) throw new UserError('올리던 기록이 사라졌습니다. 처음부터 다시 올려 주세요.', 410);
+  const offset = Number(req.query.offset);
+  const buf = req.body;
+  if (!Buffer.isBuffer(buf) || !buf.length) throw new UserError('보낸 내용이 비어 있습니다.');
+  if (offset !== sess.received) return res.status(409).json({ error: '순서가 맞지 않습니다.', received: sess.received });
+  if (offset + buf.length > sess.size) throw new UserError('파일 크기가 맞지 않습니다.');
+  const out = await appendBigUpload(sess, offset, buf);
+  sess.received += buf.length; sess.at = Date.now();
+  if (out.done) bigSessions.delete(req.params.uid);
+  res.json({ ok: true, received: sess.received, done: !!out.done, fileId: out.fileId || null, name: sess.name });
+}));
+
 // 교수님이 작품을 직접 등록(지난 학기 기록, 스마트리드 밖 제출물). 바로 공개 상태로 저장
 r.post('/offerings/:id/works', upload.array('files', 10), wrap(async (req, res) => {
   const id = intId(req.params.id);
   const title = clean(req.body.title, 200);
   if (!title) throw new UserError('제목을 입력해 주세요.');
   const files = req.files || []; const link = safeUrl(req.body.link_url);
-  if (!files.length && !link) throw new UserError('첨부파일이나 URL 중 하나는 필요합니다.');
+  const bigIds = String(req.body.file_ids || '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 10);
+  for (const fid of bigIds) if (!(await one('SELECT 1 AS ok FROM files WHERE id = $1', [fid]))) throw new UserError('올린 파일을 찾지 못했습니다. 다시 올려 주세요.');
+  if (!files.length && !link && !bigIds.length) throw new UserError('첨부파일이나 URL 중 하나는 필요합니다.');
   const folder = await offeringFolder(id);
   const ids = [];
   for (const f of files) ids.push(await withSlot(async () => saveFile({ buffer: await takeBuffer(f), name: fixName(f.originalname), mime: f.mimetype, folderPath: [folder, '학생 제출', `교수 등록 ${title}`.slice(0, 120)] })));
   const status = req.body.status === 'hidden' ? 'hidden' : 'published';
   const s2 = await one('INSERT INTO submissions (offering_id, user_id, title, members, description, link_url, status) VALUES ($1,NULL,$2,$3,$4,$5,$6) RETURNING id', [id, title, clean(req.body.members, 500), clean(req.body.description, 4000), link, status]);
+  ids.push(...bigIds);
   for (let i = 0; i < ids.length; i++) await q('INSERT INTO submission_files (submission_id, file_id, position) VALUES ($1,$2,$3)', [s2.id, ids[i], i]);
   res.json({ ok: true, id: s2.id });
 }));

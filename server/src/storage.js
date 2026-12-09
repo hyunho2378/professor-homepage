@@ -58,6 +58,42 @@ export async function saveFile({ buffer, name, mime, folderPath = [], uploadedBy
   return id;
 }
 
+// 큰 파일을 조각으로 올림. 드라이브가 연결되면 드라이브 이어올리기 주소로, 아니면 서버 폴더(시험용)에 이어 씀
+export const MAX_BIG = 1024 * 1024 * 1024;
+export async function startBigUpload({ name, mime, size, folderPath }) {
+  const safeName = String(name || 'file').replace(/[\\/:*?"<>|]/g, '_').slice(0, 180);
+  mime = mimeOf(safeName, mime);
+  if (driveEnabled()) {
+    const d = await callScript({ action: 'resumable', folderPath, name: safeName, mimeType: mime, size }, 30000);
+    return { kind: 'drive', sessionUrl: d.sessionUrl, name: safeName, mime, size };
+  }
+  fs.mkdirSync(localDir, { recursive: true });
+  const id = crypto.randomUUID();
+  fs.writeFileSync(path.join(localDir, id), Buffer.alloc(0));
+  return { kind: 'local', localId: id, name: safeName, mime, size };
+}
+// 조각 하나를 보냄. 마지막 조각이면 { done: true, fileId } 를 돌려줌
+export async function appendBigUpload(sess, offset, buf, uploadedBy = null) {
+  const end = offset + buf.length - 1;
+  if (sess.kind === 'drive') {
+    const r = await fetch(sess.sessionUrl, { method: 'PUT', headers: { 'Content-Range': `bytes ${offset}-${end}/${sess.size}` }, body: buf });
+    if (r.status === 308) { await r.arrayBuffer().catch(() => {}); return { done: false }; }
+    if (r.status === 200 || r.status === 201) {
+      const j = await r.json().catch(() => null);
+      if (!j?.id) throw new Error('드라이브 저장 결과를 읽지 못했습니다.');
+      const d = await callScript({ action: 'share', id: j.id }, 30000);
+      const id = crypto.randomUUID();
+      await q('INSERT INTO files (id, storage, drive_id, name, mime, size, view_url, uploaded_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)', [id, 'drive', j.id, sess.name, sess.mime, sess.size, d.url || null, uploadedBy]);
+      return { done: true, fileId: id };
+    }
+    throw new Error('드라이브에 올리지 못했습니다. 다시 해 주세요.');
+  }
+  fs.appendFileSync(path.join(localDir, sess.localId), buf);
+  if (end + 1 < sess.size) return { done: false };
+  await q('INSERT INTO files (id, storage, local_path, name, mime, size, uploaded_by) VALUES ($1,$2,$3,$4,$5,$6,$7)', [sess.localId, 'local', sess.localId, sess.name, sess.mime, sess.size, uploadedBy]);
+  return { done: true, fileId: sess.localId };
+}
+
 export async function sendFile(res, file, { download = false, width = 0 } = {}) {
   if (file.storage === 'drive') {
     if (width && /^image\//.test(file.mime)) return res.redirect(302, `https://drive.google.com/thumbnail?id=${encodeURIComponent(file.drive_id)}&sz=w${width}`);
