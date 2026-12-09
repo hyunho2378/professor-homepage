@@ -80,7 +80,7 @@ r.get('/offerings/:id', wrap(async (req, res) => {
     .map((a) => ({ ...a, closed: !!(a.due_at && !a.accept_late && new Date(a.due_at) < new Date()) }));
   const works = await all(`SELECT x.id, x.title, x.team_name, x.members, x.description, x.link_url, x.status, x.created_at, x.user_id, x.assignment_id,
       COALESCE((SELECT json_agg(json_build_object('id', f.id, 'name', f.name, 'mime', f.mime, 'drive_id', CASE WHEN f.storage = 'drive' THEN f.drive_id END) ORDER BY sf.position) FROM submission_files sf JOIN files f ON f.id = sf.file_id WHERE sf.submission_id = x.id), '[]') AS files
-    FROM submissions x WHERE x.offering_id = $1 ORDER BY x.created_at DESC`, [id]);
+    FROM submissions x WHERE x.offering_id = $1 ORDER BY (x.position = 0), x.position, x.created_at DESC`, [id]);
   const uid = req.session?.userId;
   const published = works.filter((w) => w.status === 'published').map(({ user_id, ...w }) => w);
   const mine = uid ? works.filter((w) => w.user_id === uid).map(({ user_id, ...w }) => w) : [];
@@ -100,7 +100,7 @@ const WORK_SQL = `SELECT x.id, x.title, x.team_name, x.members, x.description, x
   WHERE x.status = 'published' AND o.visibility = 'public' AND (x.portfolio_ok OR x.user_id IS NULL)`;
 const shapeWork = (w) => ({ ...w, semesterLabel: semesterLabel(w.semester) });
 r.get('/works', wrap(async (req, res) => {
-  const rows = await all(`${WORK_SQL} ORDER BY x.featured DESC, o.semester DESC, x.created_at DESC`);
+  const rows = await all(`${WORK_SQL} ORDER BY x.featured DESC, o.semester DESC, (x.position = 0), x.position, x.created_at DESC`);
   res.json(rows.map(shapeWork));
 }));
 r.get('/works/:id', wrap(async (req, res) => {

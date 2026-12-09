@@ -253,7 +253,7 @@ function Slot({ label, accept, offeringId, title, value, onChange }) {
 
 function WorkForm({ offeringId, initial, onDone, onCancel }) {
   const toast = useToast();
-  const [f, setF] = useState(initial || { title: '', team_name: '', members: '', description: '', link_url: '' });
+  const [f, setF] = useState(initial || { title: '', team_name: '', position: '', members: '', description: '', link_url: '' });
   const [ppt, setPpt] = useState(null); const [video, setVideo] = useState(null); const [busy, setBusy] = useState(false);
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
   const save = async (e) => {
@@ -268,6 +268,7 @@ function WorkForm({ offeringId, initial, onDone, onCancel }) {
     <form className="week-item stack-4" style={{ display: 'block' }} onSubmit={save}>
       <TextInput label="제목" value={f.title} onChange={set('title')} />
       <TextInput label="팀 이름" value={f.team_name || ''} onChange={set('team_name')} />
+      <TextInput label="순서" value={String(f.position || '')} onChange={set('position')} inputMode="numeric" help="작은 숫자가 먼저 보입니다. 비우면 최근에 올린 작품이 먼저 보입니다." />
       <TextInput label="팀원" multiline rows={4} value={f.members} onChange={set('members')} help="한 줄에 한 명씩 학번 이름 학과 순으로 입력" />
       <TextInput label="설명" multiline rows={3} value={f.description} onChange={set('description')} />
       {!initial && <Slot label="발표 자료" accept=".ppt,.pptx,.pdf,.key" offeringId={offeringId} title={f.title} value={ppt} onChange={setPpt} />}
